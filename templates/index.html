@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Result Sheet: student outcome predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--desk:#173f3a;--paper:#fffdfb;--print:#c2255c;--faint:#f6d5e0;--ink:#1d348f;--text:#2a1c22;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--desk:#071816;--paper:#1d191d;--print:#ff7aa5;--faint:#4a2634;--ink:#8ea4ff;--text:#f5e9ed;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 14px;background:var(--desk);color:var(--text);font:16px/1.4 Archivo,Arial,sans-serif}
+main{max-width:780px;margin:auto;background:var(--paper);padding:28px clamp(18px,5vw,52px) 40px 44px;position:relative;box-shadow:14px 18px 0 #0004}
+/* OMR timing marks down the left edge */
+main::before{content:"";position:absolute;left:12px;top:20px;bottom:20px;width:14px;background:repeating-linear-gradient(var(--text) 0 7px,transparent 7px 28px)}
+h1{margin:0;color:var(--print);font-size:clamp(2.2rem,8vw,4rem);font-stretch:75%;font-weight:800;line-height:.95}
+header p{margin:10px 0 22px;max-width:52ch}
+fieldset{border:1.5px solid var(--print);margin:0 0 20px;padding:8px 16px 16px}
+legend{color:var(--print);font-weight:700;padding:0 8px}
+.q{display:grid;grid-template-columns:190px 1fr;gap:6px 14px;align-items:center;padding:11px 0;border-bottom:1px solid var(--faint)}
+.q:last-child{border:0}
+.s{display:flex;gap:14px;align-items:center}
+input[type=range]{flex:1;min-width:0;accent-color:var(--ink)}
+output{font:700 1.8rem Caveat,cursive;color:var(--ink);width:3.2em;text-align:right}
+.b{display:flex;flex-wrap:wrap;gap:6px 20px}
+.b label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.b input{appearance:none;margin:0;width:24px;height:24px;border:2px solid var(--print);border-radius:50%;cursor:pointer}
+.b input:checked{background:radial-gradient(circle,var(--ink) 62%,transparent 68%);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+button{width:100%;padding:16px;border:0;background:var(--print);color:var(--paper);font:800 1.15rem Archivo,sans-serif;cursor:pointer}
+#result{min-height:150px;display:grid;place-items:center;text-align:center;margin-top:22px}
+.stamp{font-weight:800;font-stretch:75%;font-size:clamp(2.4rem,10vw,4.2rem);border:7px double;padding:4px 26px;transform:rotate(-7deg);animation:hit .35s cubic-bezier(.2,1.6,.4,1)}
+.pass{color:#1c8a55}.fail{color:#d62839}
+@keyframes hit{from{transform:scale(2.6) rotate(8deg);opacity:0}}
+@media(max-width:560px){.q{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.stamp{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Result Sheet</h1><p>Fill in the student’s details like an answer sheet, then stamp it to see the predicted outcome.</p></header>
+<form id="f">
+<fieldset><legend>Student</legend><div id="student"></div></fieldset>
+<fieldset><legend>Study and attendance</legend><div id="study"></div></fieldset>
+<fieldset><legend>Grades</legend><div id="grades"></div></fieldset>
+<button>Stamp my result</button>
+</form>
+<div id="result" aria-live="polite">Your result will be stamped here.</div>
+</main>
+<script>
+// Category codes assume scikit-learn LabelEncoder (alphabetical). Match these to your training notebook.
+const bubbles=[["student","Gender","Gender",[["Female",0],["Male",1]],0],
+["student","ExtracurricularActivities","Extracurricular activities",[["0",0],["1",1],["2",2],["3",3]],1],
+["student","ParentalSupport","Parental support",[["Low",1],["Medium",2],["High",0]],2]];
+const sliders=[["study","StudyHoursPerWeek","Study hours per week",0,40,1,15],
+["study","Study Hours","Study hours (second column)",0,6,.1,2.5],
+["study","AttendanceRate","Attendance rate",50,100,1,85],
+["study","Attendance (%)","Attendance (%)",50,100,1,80],
+["grades","PreviousGrade","Previous grade",50,100,1,75],
+["grades","FinalGrade","Final grade",50,100,1,78]];
+const $=id=>document.getElementById(id);
+for(const [g,n,t,o,d] of bubbles)$(g).insertAdjacentHTML("beforeend",`<div class="q"><span>${t}</span><div class="b" role="radiogroup" aria-label="${t}">${o.map(([l,v],i)=>`<label><input type="radio" name="${n}" value="${v}" ${i==d?"checked":""}>${l}</label>`).join("")}</div></div>`);
+for(const [g,n,t,a,b,s,v] of sliders)$(g).insertAdjacentHTML("beforeend",`<label class="q"><span>${t}</span><span class="s"><input type="range" name="${n}" min="${a}" max="${b}" step="${s}" value="${v}" oninput="this.nextElementSibling.value=this.value"><output>${v}</output></span></label>`);
+const out=$("result");
+$("f").onsubmit=async e=>{
+  e.preventDefault();out.textContent="Checking the sheet…";
+  try{
+    const r=await fetch("/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+    const d=await r.json();if(!r.ok)throw Error(d.error);
+    out.innerHTML=`<div><div class="stamp ${d.label?"pass":"fail"}">${d.label?"PASS":"FAIL"}</div><p>Chance of passing: ${(d.probability*100).toFixed(1)}%</p></div>`;
+    out.scrollIntoView({block:"nearest"});
+  }catch(err){out.textContent="No result. Check that the Flask server is running, then stamp again."}
+};
+$("f").oninput=()=>out.textContent="Stamp again to update the result.";
+</script>
+</body>
+</html>
